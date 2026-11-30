@@ -52,6 +52,8 @@ Work happens in the worktree `/Users/eric/dev/repos/clinical-trial-finder-0015`,
   - `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2`
 
   Re-check each SHA when writing the file (same two commands); if a newer release came out, use it and update this list in the same commit. Check each action's README for inputs renamed in its v7 (`node-version` and `cache` for setup-node; `name`, `path`, `retention-days` for upload-artifact); if one changed, follow the README and record it.
+  - *Revised in step 1:* none of the inputs changed in v7, but `upload-artifact` leaves out hidden files and folders by default (`include-hidden-files: false`), and `e2e/.out/` is one, so the failure upload would be empty. The workflow adds `include-hidden-files: true` to that step, a departure from spec §2's YAML. The boundary block is unaffected.
+  - *Revised in step 1:* the helpers' regexes match indentation with `[ \t]`, not `\s`, which crosses lines: the first run flagged the blank line before the top-level `permissions:` as a job's own.
 - In `tests/boundary.test.ts`, after the slice 0014 `make-demo` block, a block in the existing style:
   ```ts
   /**

@@ -1448,6 +1448,130 @@ describe("make-demo imports nothing from the repository", () => {
 });
 
 /**
+ * Slice 0015: the PR checks. The workflow runs the deterministic checks and
+ * nothing else: four commands, a read-only token, no secrets, and only
+ * GitHub's own actions, pinned by commit. Widening what CI runs is a change
+ * to this test. The file is read by line, not parsed: anything this can't
+ * read (a multi-line `run: |`, a job's own `permissions:`) fails.
+ */
+const WORKFLOW = fileURLToPath(new URL("../.github/workflows/checks.yml", import.meta.url));
+const CI_COMMANDS = [
+  "npm ci",
+  "npm run check",
+  "npx playwright install --with-deps chromium",
+  "npm run test:e2e",
+];
+const CI_ACTIONS = ["actions/checkout", "actions/setup-node", "actions/upload-artifact"];
+const CI_FORBIDDEN = [
+  "secrets.",
+  "pull_request_target",
+  "continue-on-error",
+  "--spend",
+  "--model",
+  ".env",
+];
+
+/** YAML with each `#` comment removed: one that starts a line or follows a space. */
+function stripYamlComments(source: string): string {
+  return source.replace(/(^|\s)#.*$/gm, "$1");
+}
+
+/** Every `run:` value. A `run: |` block comes back as "|", which no rule allows. */
+function runCommands(yaml: string): string[] {
+  return [...yaml.matchAll(/^[ \t]*-?[ \t]*run:[ \t]*(.+)$/gm)].map((m) => (m[1] ?? "").trim());
+}
+
+/** Every `uses:` value. */
+function usesValues(yaml: string): string[] {
+  return [...yaml.matchAll(/^[ \t]*-?[ \t]*uses:[ \t]*(\S+)/gm)].map((m) => m[1] ?? "");
+}
+
+/** The top-level `permissions:` entries, one per indented line after it. */
+function topLevelPermissions(yaml: string): string[] | undefined {
+  const lines = yaml.split("\n");
+  const at = lines.findIndex((line) => /^permissions:/.test(line));
+  if (at === -1) return undefined;
+  const inline = (lines[at] ?? "").slice("permissions:".length).trim();
+  if (inline) return [inline];
+  const entries: string[] = [];
+  for (const line of lines.slice(at + 1)) {
+    if (line.trim() === "") continue;
+    if (!/^\s/.test(line)) break;
+    entries.push(line.trim());
+  }
+  return entries;
+}
+
+/** One message per way a workflow breaks the rule above. */
+function ciViolations(source: string): string[] {
+  const yaml = stripYamlComments(source);
+  const found: string[] = [];
+  for (const command of runCommands(yaml)) {
+    if (!CI_COMMANDS.includes(command)) found.push(`runs "${command}"`);
+  }
+  for (const value of usesValues(yaml)) {
+    const [name = "", ref = ""] = value.split("@");
+    if (!CI_ACTIONS.includes(name)) found.push(`uses ${name}, not one of GitHub's three`);
+    if (!/^[0-9a-f]{40}$/.test(ref)) found.push(`uses ${value}, not pinned by commit`);
+  }
+  for (const word of CI_FORBIDDEN) {
+    if (yaml.includes(word)) found.push(`names ${word}`);
+  }
+  const permissions = topLevelPermissions(yaml);
+  if (permissions?.join(",") !== "contents: read") {
+    found.push(`permissions are ${permissions?.join(", ") ?? "unset"}, not contents: read`);
+  }
+  if (/^[ \t]+permissions:/m.test(yaml)) found.push("a job sets its own permissions");
+  return found;
+}
+
+describe("the PR checks run only the deterministic checks", () => {
+  const source = readFileSync(WORKFLOW, "utf8");
+
+  it("break none of the rules", () => {
+    expect(ciViolations(source)).toEqual([]);
+  });
+
+  it("run the check and the browser test", () => {
+    const commands = runCommands(stripYamlComments(source));
+    expect(commands).toContain("npm run check");
+    expect(commands).toContain("npm run test:e2e");
+  });
+
+  it("would catch a widened workflow", () => {
+    const sha = "0".repeat(40);
+    const valid = [
+      "on:",
+      "  pull_request:",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  check:",
+      "    steps:",
+      `      - uses: actions/checkout@${sha} # v7`,
+      "      - run: npm run check",
+      "",
+    ].join("\n");
+    expect(ciViolations(valid)).toEqual([]);
+    const widened = [
+      valid.replace("npm run check", "npm run check:eval"),
+      valid.replace("npm run check", "npm run check ${{ secrets.ANTHROPIC_API_KEY }}"),
+      valid.replace(`checkout@${sha}`, "checkout@v7"),
+      valid.replace(`actions/checkout@${sha}`, `someone/action@${sha}`),
+      valid.replace("permissions:\n  contents: read", "permissions: write-all"),
+      valid.replace("  contents: read", "  contents: write"),
+      valid.replace("  check:\n", "  check:\n    permissions:\n      issues: write\n"),
+      valid.replace("    steps:", "    continue-on-error: true\n    steps:"),
+      valid.replace("  pull_request:", "  pull_request_target:"),
+      valid.replace("run: npm run check", "run: |\n          npm run check"),
+    ];
+    for (const workflow of widened) {
+      expect(ciViolations(workflow).length, workflow).toBeGreaterThan(0);
+    }
+  });
+});
+
+/**
  * Slice 0011: the page names no address off this machine. The fetch rule
  * above reads scripts only; a stylesheet's `@import` or `url()`, or a `<link>`
  * in `index.html`, would load a font or a script from a CDN past it. The fonts
