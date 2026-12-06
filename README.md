@@ -101,6 +101,8 @@ npm run check
 npm run app -- --fake          then open http://127.0.0.1:5025
 ```
 
+Each pull request runs the same check and the browser test on GitHub; the measurements, which need a model, run only locally.
+
 `--fake` runs the whole page with no model, reading replies the way the local model read them in a committed run. [The demo script](docs/demo.md) walks one made-up person through it in five minutes. Without `--fake`, the page uses a local model ([oMLX](https://github.com/jundot/omlx)), or a hosted one chosen in Settings with your own key. Use made-up answers.
 
 The search, the conversation and every measurement also run from the terminal. Each part's doc lists its commands.

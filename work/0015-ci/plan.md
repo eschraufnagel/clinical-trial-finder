@@ -157,4 +157,23 @@ This catches the "reads a gitignored file" and "only passes with my `node_module
 
 ## Records
 
-*(filled during implementation)*
+**Step 1 (`605b142`):** the workflow and its boundary block. The three SHAs above were re-checked when writing and were still the latest releases; no input was renamed in v7. Two revisions, both recorded under step 1: `include-hidden-files: true` on the upload, and `[ \t]` for indentation in the helpers.
+
+**Step 2, the fresh clone:** cloned to a scratch folder on branch `0015-ci`, Node v24.21.0. `npm ci` passed (1 s, from a warm npm cache), `npm run check` passed (6 s), `npx playwright install chromium` then `npm run test:e2e` passed, 10 of 10 (49 s). No failure, so no step 2 commit. Docker's daemon wasn't running, so there was no early Linux run.
+
+**Step 3:** pushed on the owner's go-ahead; draft PR 16 opened. Auto-fix turned on at the owner's word.
+
+**Step 4, the first Linux run (run 46342629195, on `605b142`):** both jobs green the first time. `check` 21 s, `browser` 1 min 49 s, each including `npm ci` (and the browser install). No fix was needed, so there is no step 4 commit.
+
+**Gate 1: not reached.** No Linux fix touched `src/` or a test's meaning; there were no Linux fixes.
+
+**The merge came before steps 5 and 6.** The owner merged PR 16 (2026-11, squashed as `fadc9a2`) after step 4. The push to `main` ran the workflow on the merge commit, green: `check` 21 s, `browser` 1 min 32 s. Steps 5 and 6 landed after, in a follow-up PR on branch `0015-records`: the `CLAUDE.md`, README and roadmap lines exactly as step 5 words them, these records, and the review passes below. The `.github/workflows/` line in `CLAUDE.md`'s layout is longer than the column the others align to, so it isn't aligned.
+
+**Never exercised:** the failure path. No run was red, so the `playwright-report` upload, and whether `include-hidden-files` makes it carry `e2e/.out/`, are untested.
+
+**Review passes (step 6),** on `git diff a9a068f fadc9a2` plus this follow-up:
+- **Pass 1, plan compliance.** **Important, fixed by the follow-up:** PR 16 merged with steps 5 and 6 undone, so the plan was out of date on `main` and `CLAUDE.md` didn't say what runs on a PR. Every file PR 16 changed is in "Files that change". The one departure from spec §2's YAML (`include-hidden-files`) was recorded in the same commit. No dependency added, no `package.json` change, nothing under `src/`, `evals/` or `data/`.
+- **Pass 2, correctness.** **Nit, left:** `stripYamlComments` would cut a `#` inside a quoted value; the workflow has none, and a cut can only lose text, which makes `ciViolations` stricter or the "runs the check" test fail, never pass something it shouldn't. **Nit, left:** the `concurrency` group is per ref, so two merges to `main` in quick succession cancel the first merge's run; its commit then shows no result. **Nit, left:** `actions/checkout` leaves the job's token in `.git/config` for later steps (`persist-credentials` defaults to true); the token is read-only and the later steps are the four allowed commands. **Nit, left:** the forbidden word `.env` would also catch `.environment`, which errs strict.
+- **Pass 3, scope and data.** No secrets; the token is `contents: read`; no model, no `--spend`. A test-only workflow is read as outside "no cloud deployment surface", as the intent and spec said and the owner accepted. The failure artifact would hold only the scripted page's made-up patients and the Settings test's made-up key. No findings.
+- **Pass 4, eval integrity.** One boundary block added; no test, grader, threshold or result changed. No model result reported. No findings.
+- **Pass 5, documentation.** The README gains one sentence under "Run it" and reports no number. No findings beyond Pass 1's.
