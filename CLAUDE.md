@@ -84,6 +84,7 @@ This is the intended layout. Create directories as slices need them rather than 
 
 ```
 README.md        short, plain-language, for technical and non-technical readers
+.github/workflows/  the PR checks: tests only, no secrets
 docs/            the detail behind it, one file per part; demo.md, the scripted demo on --fake
 work/            the intent/spec/plan chain, one folder per slice
 src/
@@ -161,6 +162,8 @@ Since slice 0011, it also keeps outside addresses out of `src/web/` (the fonts a
 
 Since slice 0014, it also keeps `scripts/make-demo.ts` to Node's own modules: it reaches nothing in the repository and no network.
 
+Since slice 0015, it also holds the PR workflow (`.github/workflows/checks.yml`) to four commands, a read-only token, no secrets and GitHub's own actions pinned by commit.
+
 The conversation and the check share the app's one transport through `routeByConversation` in `src/transport/`, so neither knows how messages are delivered.
 
 A smaller one: plain-language renderings are display only. Nothing under `src/screening/` imports `src/plain/`, and `ScreeningCriterion` is pinned to four fields, so the agent asks and reads from the protocol's words.
@@ -214,6 +217,8 @@ Keep saved trial JSON trimmed. The full API response per study is large and most
 | `npm run benchmark:lines -- <result.json>` | every "may not fit" line on a check result, with the parse, the agent's statement and its reading; `--pair <patient>:<NCT ID>`, `--record` re-assembles the record with today's code, `--parses <dir>` with another parse run's passages, parts and lists. No model |
 | `npm run criteria:eval` | grade the parser on the five hand-labelled protocols with the inherited runner, writing to `evals/results/criteria/`; on the local model, cached by prompt; `--model <spec>` is dry without `--spend`. Loads `.env` |
 | `npm run criteria:compare -- <old> <new>` | two parse runs of the same trials, rule by rule: split, joined, lost, changed, and every list mark; `--old-prompt`/`--new-prompt` pick from one folder; `--lists <dir>` estimates list-like runs from source text. No model |
+
+Every pull request to `main`, and every push to it, runs `npm run check` and `npm run test:e2e` on GitHub (`.github/workflows/checks.yml`), Node 24 on Ubuntu, with no secrets and no model. Evals, screenshots and fetches don't run there. Running `npm run check` before a commit is still the rule; CI is the backstop.
 
 Run `npm run check` before every commit and before opening a PR, and commit only if it passes: `npm run check && git commit ...`.
 
